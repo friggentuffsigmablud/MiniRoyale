@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Mini Royale">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Mini Royale</title>
+
+<style>
+body {
+  margin: 0;
+  background: #1e1e2f;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+  touch-action: none;
+  user-select: none;
+}
+
+#game {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  background: linear-gradient(#3a7bd5 50%, #2b2b2b 50%);
+  overflow: hidden;
+}
+
+/* Arena */
+.lane {
+  position: absolute;
+  width: 100%;
+  height: 50%;
+  border-top: 2px solid rgba(255,255,255,0.1);
+}
+
+/* Towers */
+.tower {
+  position: absolute;
+  width: 50px;
+  height: 50px;
+  background: #aaa;
+  border-radius: 8px;
+}
+
+.enemy { background: #c0392b; }
+.player { background: #2980b9; }
+
+.hp {
+  position: absolute;
+  bottom: -6px;
+  left: 0;
+  height: 4px;
+  background: lime;
+}
+
+/* Units */
+.unit {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+
+.unit.player { background: #5dade2; }
+.unit.enemy { background: #e74c3c; }
+
+/* UI */
+#ui {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  height: 120px;
+  background: #111;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.card {
+  width: 60px;
+  height: 80px;
+  margin: 8px;
+  background: #333;
+  color: white;
+  border-radius: 10px;
+  text-align: center;
+  padding-top: 10px;
+  font-size: 14px;
+  border: 2px solid #555;
+}
+
+#elixir {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  color: #d29cff;
+  font-size: 18px;
+}
+</style>
+</head>
+
+<body>
+<div id="game">
+  <div id="elixir">Elixir: 10</div>
+
+  <!-- Towers -->
+  <div class="tower enemy" style="top:20px; left:30%;">
+    <div class="hp" style="width:100%"></div>
+  </div>
+  <div class="tower enemy" style="top:20px; left:60%;">
+    <div class="hp" style="width:100%"></div>
+  </div>
+
+  <div class="tower player" style="bottom:160px; left:30%;">
+    <div class="hp" style="width:100%"></div>
+  </div>
+  <div class="tower player" style="bottom:160px; left:60%;">
+    <div class="hp" style="width:100%"></div>
+  </div>
+
+  <!-- UI -->
+  <div id="ui"></div>
+</div>
+
+<script>
+const game = document.getElementById("game");
+const ui = document.getElementById("ui");
+const elixirText = document.getElementById("elixir");
+
+let elixir = 10;
+let units = [];
+let towers = [...document.querySelectorAll(".tower")];
+
+const cards = [
+  { name: "Knight", cost: 3, hp: 120, dmg: 8, speed: 0.6 },
+  { name: "Goblin", cost: 2, hp: 70, dmg: 5, speed: 1 },
+  { name: "Giant", cost: 5, hp: 250, dmg: 12, speed: 0.4 },
+  { name: "Archer", cost: 3, hp: 60, dmg: 7, speed: 0.8 }
+];
+
+// Create cards
+cards.forEach(card => {
+  const c = document.createElement("div");
+  c.className = "card";
+  c.innerHTML = `${card.name}<br>${card.cost}`;
+  c.ontouchstart = e => startDrag(e, card);
+  ui.appendChild(c);
+});
+
+function startDrag(e, card) {
+  if (elixir < card.cost) return;
+
+  const ghost = document.createElement("div");
+  ghost.className = "unit player";
+  ghost.style.opacity = 0.7;
+  game.appendChild(ghost);
+
+  document.ontouchmove = ev => {
+    const t = ev.touches[0];
+    ghost.style.left = t.clientX - 12 + "px";
+    ghost.style.top = t.clientY - 12 + "px";
+  };
+
+  document.ontouchend = ev => {
+    const y = ev.changedTouches[0].clientY;
+    if (y > window.innerHeight / 2) {
+      spawnUnit("player", ev.changedTouches[0].clientX, y, card);
+      elixir -= card.cost;
+    }
+    ghost.remove();
+    document.ontouchmove = null;
+    document.ontouchend = null;
+  };
+}
+
+function spawnUnit(side, x, y, card) {
+  const u = document.createElement("div");
+  u.className = `unit ${side}`;
+  u.style.left = x + "px";
+  u.style.top = y + "px";
+  game.appendChild(u);
+
+  units.push({
+    el: u,
+    side,
+    hp: card.hp,
+    maxHp: card.hp,
+    dmg: card.dmg,
+    speed: card.speed
+  });
+}
+
+// Game loop
+setInterval(() => {
+  // Elixir regen
+  elixir = Math.min(10, elixir + 0.02);
+  elixirText.textContent = "Elixir: " + Math.floor(elixir);
+
+  units.forEach(u => {
+    const dir = u.side === "player" ? -1 : 1;
+    u.el.style.top =
+      (u.el.offsetTop + dir * u.speed) + "px";
+
+    // Attack towers
+    towers.forEach(t => {
+      if (t.classList.contains(u.side)) return;
+      if (Math.abs(u.el.offsetTop - t.offsetTop) < 20 &&
+          Math.abs(u.el.offsetLeft - t.offsetLeft) < 40) {
+
+        let hpBar = t.querySelector(".hp");
+        let w = Math.max(0, hpBar.offsetWidth - u.dmg);
+        hpBar.style.width = w + "px";
+      }
+    });
+  });
+
+}, 16);
+
+// Enemy AI
+setInterval(() => {
+  const card = cards[Math.floor(Math.random() * cards.length)];
+  spawnUnit("enemy", Math.random() * window.innerWidth, 80, card);
+}, 2500);
+</script>
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js");
+}
+</script>
+</body>
+</html>
